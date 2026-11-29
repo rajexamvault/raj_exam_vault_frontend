@@ -483,6 +483,138 @@ export default function QuestionBankManagement({ showToast }) {
     }
   };
 
+  // Helper to normalize an uploaded question record
+  const normalizeUploadedQuestion = (q, index = 0) => {
+    const optionLetters = ["A", "B", "C", "D", "E", "F"];
+
+    let questionHindi = q.questionHindi || "";
+    let questionEnglish = q.questionEnglish || "";
+    const rawQuestion = q.question || q.questionText || "";
+    if (!questionHindi && !questionEnglish && rawQuestion) {
+      if (/[\u0900-\u097F]/.test(rawQuestion)) {
+        questionHindi = rawQuestion;
+      } else {
+        questionEnglish = rawQuestion;
+      }
+    }
+
+    const rawAns = q.correctAnswer !== undefined
+      ? q.correctAnswer
+      : (q.answer !== undefined
+          ? q.answer
+          : (q.ans !== undefined
+              ? q.ans
+              : (q.correctOption !== undefined
+                  ? q.correctOption
+                  : (q.correct_answer !== undefined
+                      ? q.correct_answer
+                      : (q.rightAnswer !== undefined
+                          ? q.rightAnswer
+                          : undefined)))));
+
+    let rawOptions = q.options;
+    if (!Array.isArray(rawOptions) || rawOptions.length === 0) {
+      if (q.optionA || q.optionB) {
+        rawOptions = [
+          q.optionA || "",
+          q.optionB || "",
+          q.optionC || "",
+          q.optionD || ""
+        ];
+      } else {
+        rawOptions = ["", "", "", ""];
+      }
+    }
+
+    let optionWithCorrectFlag = null;
+    rawOptions.forEach((opt, idx) => {
+      if (typeof opt === "object" && opt !== null && (opt.isCorrect || opt.correct)) {
+        optionWithCorrectFlag = opt.id || optionLetters[idx] || "A";
+      }
+    });
+
+    let normalizedAnswer = "A";
+    if (optionWithCorrectFlag) {
+      normalizedAnswer = String(optionWithCorrectFlag).trim().toUpperCase();
+    } else if (rawAns !== undefined && rawAns !== null) {
+      if (typeof rawAns === "number") {
+        if (rawAns >= 0 && rawAns <= 5) {
+          normalizedAnswer = optionLetters[rawAns] || "A";
+        } else if (rawAns >= 1 && rawAns <= 6) {
+          normalizedAnswer = optionLetters[rawAns - 1] || "A";
+        }
+      } else {
+        const strAns = String(rawAns).trim().toUpperCase();
+        if (/^[1-6]$/.test(strAns)) {
+          normalizedAnswer = optionLetters[parseInt(strAns, 10) - 1] || "A";
+        } else if (/^[A-F]$/.test(strAns)) {
+          normalizedAnswer = strAns;
+        } else {
+          const matchedIdx = rawOptions.findIndex((opt) => {
+            if (typeof opt === "string") return opt.trim().toLowerCase() === String(rawAns).trim().toLowerCase();
+            if (typeof opt === "object" && opt) {
+              return (
+                (opt.textHindi && opt.textHindi.trim() === String(rawAns).trim()) ||
+                (opt.textEnglish && opt.textEnglish.trim().toLowerCase() === String(rawAns).trim().toLowerCase()) ||
+                (opt.text && opt.text.trim().toLowerCase() === String(rawAns).trim().toLowerCase())
+              );
+            }
+            return false;
+          });
+          if (matchedIdx !== -1) {
+            normalizedAnswer = optionLetters[matchedIdx] || "A";
+          } else {
+            normalizedAnswer = strAns.charAt(0) || "A";
+          }
+        }
+      }
+    }
+
+    const targetCount = Math.max(rawOptions.length, 4);
+    const standardOptions = [];
+    for (let i = 0; i < targetCount; i++) {
+      const opt = rawOptions[i];
+      const letter = typeof opt === "object" && opt?.id ? opt.id : optionLetters[i] || String(i + 1);
+      let textHindi = "";
+      let textEnglish = "";
+      if (typeof opt === "string") {
+        if (/[\u0900-\u097F]/.test(opt)) textHindi = opt;
+        else textEnglish = opt;
+      } else if (typeof opt === "object" && opt !== null) {
+        textHindi = opt.textHindi || (opt.text && /[\u0900-\u097F]/.test(opt.text) ? opt.text : "");
+        textEnglish = opt.textEnglish || (opt.text && !/[\u0900-\u097F]/.test(opt.text) ? opt.text : "");
+      }
+      standardOptions.push({
+        id: letter,
+        textHindi,
+        textEnglish,
+        isCorrect: letter.toUpperCase() === normalizedAnswer.toUpperCase()
+      });
+    }
+
+    let explanationHindi = q.explanationHindi || "";
+    let explanationEnglish = q.explanationEnglish || "";
+    const rawExpl = q.explanation || q.solution || "";
+    if (!explanationHindi && !explanationEnglish && rawExpl) {
+      if (/[\u0900-\u097F]/.test(rawExpl)) explanationHindi = rawExpl;
+      else explanationEnglish = rawExpl;
+    }
+
+    return {
+      ...q,
+      questionHindi,
+      questionEnglish,
+      options: standardOptions,
+      correctAnswer: normalizedAnswer,
+      answer: normalizedAnswer,
+      explanationHindi,
+      explanationEnglish,
+      difficultyLevel: q.difficultyLevel || "medium",
+      marks: q.marks !== undefined ? q.marks : 1.0,
+      negativeMarks: q.negativeMarks !== undefined ? q.negativeMarks : 0.33
+    };
+  };
+
   // Helper to safely extract questions array from various JSON formats
   const parseQuestionsData = (data) => {
     let list = data;
@@ -498,7 +630,43 @@ export default function QuestionBankManagement({ showToast }) {
     if (list.length === 0) {
       throw new Error("The JSON file contains 0 questions. Please provide a non-empty question list.");
     }
-    return list;
+    return list.map((item, idx) => normalizeUploadedQuestion(item, idx));
+  };
+
+  // Helper to change correct answer for an uploaded question
+  const handleSelectBulkUploadedAnswer = (qIdx, optId) => {
+    setParsedBulkQuestions(prev => {
+      const copy = [...prev];
+      const target = { ...copy[qIdx] };
+      target.correctAnswer = optId;
+      target.answer = optId;
+      target.options = (target.options || []).map(opt => ({
+        ...opt,
+        isCorrect: opt.id === optId
+      }));
+      copy[qIdx] = target;
+      return copy;
+    });
+  };
+
+  // Helper to remove question from bulk list
+  const handleRemoveBulkUploadedQuestion = (qIdx) => {
+    setParsedBulkQuestions(prev => prev.filter((_, idx) => idx !== qIdx));
+  };
+
+  // Batch set all questions' correct answer
+  const handleBatchSetBulkUploadedAnswer = (optId) => {
+    setParsedBulkQuestions(prev =>
+      prev.map(q => ({
+        ...q,
+        correctAnswer: optId,
+        answer: optId,
+        options: (q.options || []).map(opt => ({
+          ...opt,
+          isCorrect: opt.id === optId
+        }))
+      }))
+    );
   };
 
   // Handle .json File Selection / Drag-and-drop
@@ -1753,46 +1921,117 @@ export default function QuestionBankManagement({ showToast }) {
                   </div>
                 )}
 
-                {/* PREVIEW OF PARSED QUESTIONS */}
+                {/* PREVIEW OF PARSED QUESTIONS WITH INTERACTIVE ANSWER SELECTION */}
                 {parsedBulkQuestions.length > 0 && (
-                  <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-300">
-                        📋 Preview Questions ({parsedBulkQuestions.length} Total Detected)
+                  <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800/80 pb-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-slate-200">
+                          📋 Parsed Questions ({parsedBulkQuestions.length} Total Detected)
+                        </span>
+                        <span className="text-[11px] text-emerald-400 font-semibold">
+                          (Click any option to set as correct answer)
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setParsedBulkQuestions([])}
+                          className="text-[11px] font-semibold text-rose-400 hover:text-rose-300 cursor-pointer"
+                        >
+                          Clear
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShowPreview(!showPreview)}
+                          className="text-[11px] font-semibold text-emerald-400 hover:text-emerald-300 cursor-pointer"
+                        >
+                          {showPreview ? "Hide Details ▲" : "Show Details ▼"}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Quick Answer Selector Bar */}
+                    <div className="flex items-center justify-between gap-2 p-2 bg-slate-900 border border-slate-800 rounded-lg text-xs">
+                      <span className="text-[11px] font-semibold text-slate-400">
+                        Quick Set All to:
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => setShowPreview(!showPreview)}
-                        className="text-[11px] font-semibold text-emerald-400 hover:text-emerald-300 cursor-pointer"
-                      >
-                        {showPreview ? "Hide Preview ▲" : "Show Preview ▼"}
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        {["A", "B", "C", "D"].map((letter) => (
+                          <button
+                            key={letter}
+                            type="button"
+                            onClick={() => handleBatchSetBulkUploadedAnswer(letter)}
+                            className="px-2 py-0.5 rounded bg-slate-800 hover:bg-emerald-600 hover:text-white text-slate-300 text-[11px] font-bold transition cursor-pointer"
+                          >
+                            Set {letter}
+                          </button>
+                        ))}
+                      </div>
                     </div>
 
                     {showPreview && (
-                      <div className="space-y-2 pt-2 max-h-56 overflow-y-auto pr-1 text-xs">
-                        {parsedBulkQuestions.slice(0, 3).map((q, idx) => {
-                          const qText = q.question || q.questionHindi || q.questionEnglish || `Question #${idx + 1}`;
-                          const qAns = q.correctAnswer || q.answer || "A";
+                      <div className="space-y-3 pt-1 max-h-72 overflow-y-auto pr-1 text-xs">
+                        {parsedBulkQuestions.map((q, idx) => {
+                          const qText = q.questionHindi || q.questionEnglish || q.question || `Question #${idx + 1}`;
+                          const currentAns = q.correctAnswer || q.answer || "A";
                           const opts = Array.isArray(q.options) ? q.options : [];
+
                           return (
-                            <div key={idx} className="p-2.5 rounded-lg bg-slate-900 border border-slate-800 space-y-1.5">
-                              <div className="font-semibold text-white flex items-center justify-between">
+                            <div key={idx} className="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
+                              <div className="font-semibold text-white flex items-center justify-between gap-2 border-b border-slate-800/60 pb-1.5">
                                 <span className="line-clamp-2">#{idx + 1}. {qText}</span>
-                                <span className="shrink-0 px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 font-mono text-[10px] border border-emerald-800">
-                                  Ans: {qAns}
-                                </span>
+                                <div className="flex items-center gap-2 shrink-0">
+                                  <span className="px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-300 font-mono text-[10px] border border-emerald-800 font-bold">
+                                    Correct: Option {currentAns}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoveBulkUploadedQuestion(idx)}
+                                    className="text-[11px] text-slate-500 hover:text-rose-400 cursor-pointer"
+                                    title="Remove this question"
+                                  >
+                                    ✕
+                                  </button>
+                                </div>
                               </div>
+
                               {opts.length > 0 && (
-                                <div className="grid grid-cols-2 gap-1 text-[11px] text-slate-400">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                                   {opts.map((opt, oIdx) => {
-                                    const optText = typeof opt === "string" ? opt : (opt.textHindi || opt.textEnglish || opt.text || "");
                                     const optId = typeof opt === "string" ? String.fromCharCode(65 + oIdx) : (opt.id || String.fromCharCode(65 + oIdx));
-                                    const isCorrect = String(optId).toUpperCase() === String(qAns).toUpperCase();
+                                    const optText = typeof opt === "string" 
+                                      ? opt 
+                                      : (opt.textHindi && opt.textEnglish 
+                                          ? `${opt.textHindi} (${opt.textEnglish})` 
+                                          : (opt.textHindi || opt.textEnglish || opt.text || "(empty)"));
+                                    const isCorrect = String(optId).toUpperCase() === String(currentAns).toUpperCase();
+
                                     return (
-                                      <div key={oIdx} className={`p-1 rounded ${isCorrect ? "bg-emerald-950/60 text-emerald-200 font-bold" : ""}`}>
-                                        {optId}. {optText}
-                                      </div>
+                                      <button
+                                        key={oIdx}
+                                        type="button"
+                                        onClick={() => handleSelectBulkUploadedAnswer(idx, optId)}
+                                        className={`w-full text-left p-2 rounded-lg border flex items-center justify-between gap-2 transition cursor-pointer ${
+                                          isCorrect
+                                            ? "bg-emerald-950/60 border-emerald-500/60 text-emerald-200 font-bold"
+                                            : "bg-slate-950/80 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700"
+                                        }`}
+                                      >
+                                        <div className="flex items-center gap-2 min-w-0">
+                                          <span className={`w-5 h-5 rounded text-[11px] font-bold flex items-center justify-center shrink-0 ${
+                                            isCorrect ? "bg-emerald-500 text-slate-950 font-black" : "bg-slate-800 text-slate-400"
+                                          }`}>
+                                            {optId}
+                                          </span>
+                                          <span className="truncate text-[11px] font-hindi">{optText}</span>
+                                        </div>
+                                        <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold shrink-0 ${
+                                          isCorrect ? "bg-emerald-500/20 text-emerald-300" : "text-slate-600"
+                                        }`}>
+                                          {isCorrect ? "Correct ✓" : "Set Correct"}
+                                        </span>
+                                      </button>
                                     );
                                   })}
                                 </div>
@@ -1800,11 +2039,6 @@ export default function QuestionBankManagement({ showToast }) {
                             </div>
                           );
                         })}
-                        {parsedBulkQuestions.length > 3 && (
-                          <div className="text-center text-[11px] text-slate-500 italic">
-                            ...and {parsedBulkQuestions.length - 3} more questions ready to import.
-                          </div>
-                        )}
                       </div>
                     )}
                   </div>

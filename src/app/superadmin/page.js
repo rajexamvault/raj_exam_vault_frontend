@@ -8,7 +8,6 @@ import adminService from "@/services/adminService";
 import ExamManagement from "@/components/admin/ExamManagement";
 import MaterialManagement from "@/components/admin/MaterialManagement";
 import SyllabusHierarchyManagement from "@/components/admin/SyllabusHierarchyManagement";
-import QuestionBankManagement from "@/components/admin/QuestionBankManagement";
 import MockTestManagement from "@/components/admin/MockTestManagement";
 import CurrentAffairsManagement from "@/components/admin/CurrentAffairsManagement";
 import AnnouncementManagement from "@/components/admin/AnnouncementManagement";
@@ -163,9 +162,10 @@ export default function SuperAdminDashboard() {
 
   // Handle Tab Switch
   const handleTabSwitch = (tab) => {
-    setActiveTab(tab);
+    const finalTab = tab === "questions" ? "tests" : tab;
+    setActiveTab(finalTab);
     setIsSidebarOpen(false);
-    if (tab === "users" && users.length === 0) {
+    if (finalTab === "users" && users.length === 0) {
       fetchUsers();
     }
   };
@@ -499,20 +499,6 @@ export default function SuperAdminDashboard() {
               </span>
             </button>
 
-            {/* Question Bank Engine */}
-            <button
-              onClick={() => handleTabSwitch("questions")}
-              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all cursor-pointer ${
-                activeTab === "questions"
-                  ? "bg-linear-to-r from-red-600 to-red-700 text-white shadow-md shadow-red-900/30"
-                  : "text-slate-400 hover:text-slate-100 hover:bg-slate-800/60"
-              }`}
-            >
-              <div className="flex items-center gap-3">
-                <span className="text-base">🎯</span>
-                <span>Question Bank</span>
-              </div>
-            </button>
 
             {/* Mock Tests & Series Engine */}
             <button
@@ -862,15 +848,8 @@ export default function SuperAdminDashboard() {
           />
         )}
 
-        {/* ================= TAB 8: QUESTION BANK ================= */}
-        {activeTab === "questions" && (
-          <QuestionBankManagement
-            showToast={showToast}
-          />
-        )}
-
-        {/* ================= TAB 9: MOCK TESTS & TEST SERIES ================= */}
-        {activeTab === "tests" && (
+        {/* ================= TAB: MOCK TESTS & TEST SERIES (QUESTIONS INCLUDED) ================= */}
+        {(activeTab === "tests" || activeTab === "questions") && (
           <MockTestManagement
             showToast={showToast}
           />

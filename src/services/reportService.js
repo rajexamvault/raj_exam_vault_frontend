@@ -48,6 +48,7 @@ export const reportService = {
   /**
    * Submit a new bug / issue report (supports FormData for screenshot)
    */
+  
   submitReport: (formData) => {
     return request("/reports", {
       method: "POST",
@@ -58,6 +59,7 @@ export const reportService = {
   /**
    * Get reports submitted by current logged-in user
    */
+
   getMyReports: ({ page = 1, limit = 20, status = "all" } = {}) => {
     const params = new URLSearchParams();
     if (page) params.append("page", page);
@@ -70,6 +72,7 @@ export const reportService = {
   /**
    * Superadmin: Get all reports with search and filter
    */
+
   getAllReports: ({
     page = 1,
     limit = 15,
@@ -92,6 +95,7 @@ export const reportService = {
   /**
    * Superadmin: Get single report details
    */
+
   getReportById: (id) => {
     return request(`/reports/${id}`);
   },
@@ -99,6 +103,7 @@ export const reportService = {
   /**
    * Superadmin: Update report status, admin notes, and send email to user
    */
+
   updateReportStatus: (id, { status, adminNotes, sendEmail = true }) => {
     return request(`/reports/${id}`, {
       method: "PATCH",
@@ -113,6 +118,7 @@ export const reportService = {
   /**
    * Superadmin: Delete report
    */
+
   deleteReport: (id) => {
     return request(`/reports/${id}`, {
       method: "DELETE"

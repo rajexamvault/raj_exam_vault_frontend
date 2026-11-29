@@ -122,6 +122,16 @@ function methodColor(method) {
   return map[method] || "text-slate-400 bg-slate-500/10";
 }
 
+function levelBadge(level) {
+  const map = { error: "text-red-400", warn: "text-orange-400", info: "text-cyan-400", http: "text-violet-400", debug: "text-slate-400" };
+  return map[level] || "text-slate-400";
+}
+
+function fileTypeBadge(type) {
+  const map = { error: "bg-red-500/20 text-red-400", api: "bg-violet-500/20 text-violet-400", combined: "bg-cyan-500/20 text-cyan-400" };
+  return map[type] || "bg-slate-500/20 text-slate-400";
+}
+
 function GaugeBar({ percent, color = "from-violet-500 to-cyan-500", label, value }) {
   return (
     <div className="space-y-1.5">
@@ -421,9 +431,9 @@ function DatabaseSection({ data, loading }) {
               </thead>
               <tbody>
                 {filteredTables.map((t, i) => (
-                  <tr key={i} className="border-b border-slate-800/40 hover:bg-slate-800/30 transition-colors">
+                  <tr key={t.tableName || `table-${i}`} className="border-b border-slate-800/40 hover:bg-slate-800/30 transition-colors">
                     <td className="py-2.5 px-3 text-sm text-violet-300 font-mono font-medium">{t.tableName}</td>
-                    <td className="py-2.5 px-3 text-sm text-white font-semibold">{(parseInt(t.rowCount) || 0).toLocaleString()}</td>
+                    <td className="py-2.5 px-3 text-sm text-white font-semibold">{(parseInt(t.rowCount, 10) || 0).toLocaleString()}</td>
                     <td className="py-2.5 px-3 text-sm text-slate-400 font-mono">{t.dataSizeMB ?? 0} MB</td>
                     <td className="py-2.5 px-3 text-sm text-slate-400 font-mono">{t.indexSizeMB ?? 0} MB</td>
                     <td className="py-2.5 px-3 text-sm text-cyan-400 font-mono font-bold">{t.sizeMB ?? 0} MB</td>
@@ -455,7 +465,9 @@ function ApiLogsSection() {
       const res = await monitoringService.getApiLogs({ page, limit: 50, ...filters });
       setLogs(res.data || []);
       setPagination(res.pagination || {});
-    } catch (_) {}
+    } catch (err) {
+      console.error("Failed to fetch API logs:", err);
+    }
     setLoading(false);
   }, [page, filters]);
 
@@ -585,7 +597,9 @@ function ApiAnalyticsSection() {
     try {
       const res = await monitoringService.getApiAnalytics(period);
       setData(res.data);
-    } catch (_) {}
+    } catch (err) {
+      console.error("Failed to fetch API analytics:", err);
+    }
     setLoading(false);
   }, [period]);
 
@@ -814,7 +828,9 @@ function SlowApisSection() {
     try {
       const res = await monitoringService.getSlowApis({ threshold, period });
       setData(res.data || []);
-    } catch (_) {}
+    } catch (err) {
+      console.error("Failed to fetch slow APIs:", err);
+    }
     setLoading(false);
   }, [threshold, period]);
 
@@ -892,7 +908,9 @@ function SessionsSection() {
       const res = await monitoringService.getUserSessions({ page, limit: 50, ...filters });
       setSessions(res.data || []);
       setPagination(res.pagination || {});
-    } catch (_) {}
+    } catch (err) {
+      console.error("Failed to fetch user sessions:", err);
+    }
     setLoading(false);
   }, [page, filters]);
 
@@ -1067,7 +1085,7 @@ function UserActivitySection() {
     setLoading(true);
     monitoringService.getUserActivity(period)
       .then(res => setData(res.data || []))
-      .catch(() => {})
+      .catch(err => console.error("Failed to fetch user activity:", err))
       .finally(() => setLoading(false));
   }, [period]);
 
@@ -1095,7 +1113,7 @@ function UserActivitySection() {
               </thead>
               <tbody>
                 {data.map((u, i) => (
-                  <tr key={u.userId} className="border-b border-slate-800/40 hover:bg-slate-800/30">
+                  <tr key={u.userId != null ? `user-${u.userId}` : `activity-${i}`} className="border-b border-slate-800/40 hover:bg-slate-800/30">
                     <td className="py-2.5 px-4">
                       <div className="flex items-center gap-2">
                         <div className="w-7 h-7 rounded-full bg-violet-500/20 flex items-center justify-center text-violet-400 text-xs font-bold flex-shrink-0">
@@ -1103,19 +1121,23 @@ function UserActivitySection() {
                         </div>
                         <div>
                           <div className="text-white text-xs font-semibold">{u.userName || "Unknown"}</div>
-                          <div className="text-slate-600 text-xs">#{u.userId}</div>
+                          <div className="text-slate-600 text-xs">#{u.userId ?? "guest"}</div>
                         </div>
                       </div>
                     </td>
                     <td className="py-2.5 px-4">
-                      <span className="px-2 py-0.5 rounded-full text-xs bg-violet-500/20 text-violet-400">{u.userRole}</span>
+                      <span className="px-2 py-0.5 rounded-full text-xs bg-violet-500/20 text-violet-400">{u.userRole || "guest"}</span>
                     </td>
-                    <td className="py-2.5 px-4 text-white font-bold">{u.totalRequests.toLocaleString()}</td>
-                    <td className={`py-2.5 px-4 font-mono text-xs ${u.avgResponseMs > 1000 ? "text-red-400" : "text-emerald-400"}`}>{u.avgResponseMs}ms</td>
-                    <td className="py-2.5 px-4 text-cyan-400 font-semibold">{u.sessionCount}</td>
-                    <td className="py-2.5 px-4 text-violet-400 text-xs">{formatDuration(u.totalTimeSpentSeconds)}</td>
-                    <td className="py-2.5 px-4 text-slate-400 text-xs">{formatDuration(u.avgSessionSeconds)}</td>
-                    <td className="py-2.5 px-4 text-slate-500 text-xs whitespace-nowrap">{u.lastActivity ? new Date(u.lastActivity).toLocaleString() : "—"}</td>
+                    <td className="py-2.5 px-4 text-white font-bold">{(u.totalRequests ?? 0).toLocaleString()}</td>
+                    <td className={`py-2.5 px-4 font-mono text-xs ${Number(u.avgResponseMs || 0) > 1000 ? "text-red-400" : "text-emerald-400"}`}>
+                      {u.avgResponseMs || 0}ms
+                    </td>
+                    <td className="py-2.5 px-4 text-cyan-400 font-semibold">{u.sessionCount || 0}</td>
+                    <td className="py-2.5 px-4 text-violet-400 text-xs">{formatDuration(u.totalTimeSpentSeconds || 0)}</td>
+                    <td className="py-2.5 px-4 text-slate-400 text-xs">{formatDuration(u.avgSessionSeconds || 0)}</td>
+                    <td className="py-2.5 px-4 text-slate-500 text-xs whitespace-nowrap">
+                      {u.lastActivity ? new Date(u.lastActivity).toLocaleString() : "—"}
+                    </td>
                   </tr>
                 ))}
                 {!data.length && <tr><td colSpan={8} className="py-12 text-center text-slate-600">No user activity data</td></tr>}
@@ -1141,7 +1163,7 @@ function LogFilesSection() {
   useEffect(() => {
     monitoringService.getLogFiles()
       .then(res => setFiles(res.data || []))
-      .catch(() => {})
+      .catch(err => console.error("Failed to load log files:", err))
       .finally(() => setLoading(false));
   }, []);
 
@@ -1152,23 +1174,15 @@ function LogFilesSection() {
       const res = await monitoringService.readLogFile(filename, lines);
       setLogContent(res.data || []);
       setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
-    } catch (_) {}
+    } catch (err) {
+      console.error("Failed to read log file:", err);
+    }
     setContentLoading(false);
   }, [lines]);
 
   const filteredContent = levelFilter
     ? logContent.filter(l => l.level === levelFilter || (l.raw && l.raw.includes(levelFilter)))
     : logContent;
-
-  const levelBadge = (level) => {
-    const map = { error: "text-red-400", warn: "text-orange-400", info: "text-cyan-400", http: "text-violet-400", debug: "text-slate-400" };
-    return map[level] || "text-slate-400";
-  };
-
-  const fileTypeBadge = (type) => {
-    const map = { error: "bg-red-500/20 text-red-400", api: "bg-violet-500/20 text-violet-400", combined: "bg-cyan-500/20 text-cyan-400" };
-    return map[type] || "bg-slate-500/20 text-slate-400";
-  };
 
   return (
     <div className="space-y-5">
@@ -1181,6 +1195,7 @@ function LogFilesSection() {
             <p className="text-slate-500 text-xs uppercase tracking-wider px-1">Available Log Files</p>
             {files.map(f => (
               <button
+                type="button"
                 key={f.name}
                 onClick={() => loadFile(f.name)}
                 className={`w-full text-left p-4 rounded-xl border transition-all duration-200 ${
@@ -1228,7 +1243,7 @@ function LogFilesSection() {
                     >
                       {[50, 100, 200, 500].map(n => <option key={n}>{n} lines</option>)}
                     </select>
-                    <button onClick={() => loadFile(selectedFile)} className="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-800 text-slate-400 hover:text-white text-xs transition-colors">
+                    <button type="button" onClick={() => loadFile(selectedFile)} className="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-800 text-slate-400 hover:text-white text-xs transition-colors">
                       <Icon.refresh /> Reload
                     </button>
                   </div>
@@ -1237,12 +1252,12 @@ function LogFilesSection() {
                   {contentLoading ? <div className="flex justify-center py-12"><div className="w-6 h-6 border-2 border-violet-500/30 border-t-violet-500 rounded-full animate-spin" /></div> : (
                     <>
                       {filteredContent.map((line, i) => (
-                        <div key={i} className="flex gap-3 hover:bg-slate-800/30 rounded px-1 py-0.5">
+                        <div key={line.id || `log-${line.timestamp || "row"}-${i}`} className="flex gap-3 hover:bg-slate-800/30 rounded px-1 py-0.5">
                           {line.timestamp && <span className="text-slate-600 flex-shrink-0">{line.timestamp}</span>}
                           {line.level && <span className={`flex-shrink-0 w-10 ${levelBadge(line.level)}`}>[{line.level.slice(0, 4)}]</span>}
                           <span className="text-slate-300 break-all">{line.message || line.raw || JSON.stringify(line)}</span>
                           {line.method && <span className={`flex-shrink-0 text-xs ${methodColor(line.method)}`}>{line.method}</span>}
-                          {line.status && <span className={`flex-shrink-0 text-xs ${statusBadge(parseInt(line.status))}`}>{line.status}</span>}
+                          {line.status && <span className={`flex-shrink-0 text-xs ${statusBadge(parseInt(line.status, 10))}`}>{line.status}</span>}
                         </div>
                       ))}
                       <div ref={bottomRef} />
@@ -1343,13 +1358,15 @@ export default function SystemMonitoringPage() {
     if (activeTab === "server" && !serverInfo) {
       setLoading("server", true);
       monitoringService.getServerInfo()
-        .then(setServerInfo).catch(() => {})
+        .then(setServerInfo)
+        .catch(err => console.error("Failed to load server info:", err))
         .finally(() => setLoading("server", false));
     }
     if (activeTab === "database" && !dbInfo) {
       setLoading("database", true);
       monitoringService.getDatabaseInfo()
-        .then(setDbInfo).catch(() => {})
+        .then(setDbInfo)
+        .catch(err => console.error("Failed to load database info:", err))
         .finally(() => setLoading("database", false));
     }
   }, [activeTab, serverInfo, dbInfo]);
