@@ -21,6 +21,11 @@ export default function LoginPage() {
   const [serverError, setServerError] = useState("");
   const [serverSuccess, setServerSuccess] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [isHydrated, setIsHydrated] = useState(false);
+
+  useEffect(() => {
+    setIsHydrated(true);
+  }, []);
 
   // Auto-redirect if already logged in based on role
   useEffect(() => {
@@ -54,8 +59,17 @@ export default function LoginPage() {
 
   // Unverified account handling
   const [needsVerification, setNeedsVerification] = useState(false);
+  const [unverifiedEmail, setUnverifiedEmail] = useState("");
   const [otp, setOtp] = useState(["", "", "", "", "", ""]);
   const [resendCountdown, setResendCountdown] = useState(0);
+
+  useEffect(() => {
+    if (resendCountdown <= 0) return;
+    const timer = setInterval(() => {
+      setResendCountdown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [resendCountdown]);
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
@@ -72,9 +86,7 @@ export default function LoginPage() {
   const validate = () => {
     const newErrors = {};
     if (!formData.email.trim()) {
-      newErrors.email = "Email address is required";
-    } else if (!/^\S+@\S+\.\S+$/.test(formData.email)) {
-      newErrors.email = "Please enter a valid email address";
+      newErrors.email = "Email or username is required";
     }
     if (!formData.password) {
       newErrors.password = "Password is required";
@@ -100,7 +112,7 @@ export default function LoginPage() {
         password: formData.password,
       });
 
-      const loggedUser = data.user;
+      const loggedUser = data?.user || data?.data?.user;
       const isAdminOrSuperAdmin = loggedUser && ['root', 'superadmin', 'admin'].includes(loggedUser.role);
 
       setServerSuccess(`Welcome back, ${loggedUser?.name || 'User'}! Redirecting to ${isAdminOrSuperAdmin ? 'SuperAdmin Dashboard' : 'portal'}...`);
@@ -115,10 +127,13 @@ export default function LoginPage() {
     } catch (err) {
       // Check if backend returned unverified error (status 403)
       if (err.status === 403 && err.data?.isVerified === false) {
+        const targetEmail = err.data?.email || formData.email.trim();
+        setUnverifiedEmail(targetEmail);
         setNeedsVerification(true);
+        setResendCountdown(60);
         setServerError("Your account is not verified. Please verify using the OTP sent to your email.");
         // Trigger a fresh OTP
-        authService.resendSignupOtp({ email: formData.email.trim() }).catch(() => {});
+        authService.resendSignupOtp({ email: targetEmail }).catch(() => {});
       } else {
         setServerError(err.message || "Invalid email or password");
       }
@@ -128,13 +143,28 @@ export default function LoginPage() {
   };
 
   const handleOtpChange = (index, value) => {
-    if (value.length > 1) return;
+    const digitsOnly = value.replace(/\D/g, "");
+    if (!digitsOnly && value !== "") return;
+
+    // Support pasting full 6-digit OTP
+    if (digitsOnly.length > 1) {
+      const pasted = digitsOnly.slice(0, 6).split("");
+      const newOtp = ["", "", "", "", "", ""];
+      pasted.forEach((d, idx) => { newOtp[idx] = d; });
+      setOtp(newOtp);
+      setServerError("");
+      const focusIdx = Math.min(pasted.length - 1, 5);
+      const targetInput = document.getElementById(`login-otp-${focusIdx}`);
+      if (targetInput) targetInput.focus();
+      return;
+    }
+
     const newOtp = [...otp];
-    newOtp[index] = value;
+    newOtp[index] = digitsOnly;
     setOtp(newOtp);
     setServerError("");
 
-    if (value && index < 5) {
+    if (digitsOnly && index < 5) {
       const nextInput = document.getElementById(`login-otp-${index + 1}`);
       if (nextInput) nextInput.focus();
     }
@@ -159,11 +189,11 @@ export default function LoginPage() {
     setIsLoading(true);
     try {
       const data = await verifySignupOtp({
-        email: formData.email.trim(),
+        email: unverifiedEmail || formData.email.trim(),
         otp: otpValue,
       });
 
-      const loggedUser = data.user;
+      const loggedUser = data?.user || data?.data?.user;
       const isAdminOrSuperAdmin = loggedUser && ['root', 'superadmin', 'admin'].includes(loggedUser.role);
 
       setServerSuccess("Account verified and logged in! Redirecting...");
@@ -182,21 +212,13 @@ export default function LoginPage() {
   };
 
   const handleResendOtp = async () => {
+    if (resendCountdown > 0 || isLoading) return;
     setIsLoading(true);
     setServerError("");
     try {
-      await authService.resendSignupOtp({ email: formData.email.trim() });
+      await authService.resendSignupOtp({ email: unverifiedEmail || formData.email.trim() });
       setServerSuccess("New verification OTP sent to your email.");
       setResendCountdown(60);
-      const timer = setInterval(() => {
-        setResendCountdown((prev) => {
-          if (prev <= 1) {
-            clearInterval(timer);
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
     } catch (err) {
       setServerError(err.message || "Failed to resend OTP");
     } finally {
@@ -252,7 +274,7 @@ export default function LoginPage() {
           )}
 
           {/* Form */}
-          <form method="POST" action="#" onSubmit={handleSubmit} className="space-y-3">
+          <form method="POST" action="javascript:void(0)" onSubmit={handleSubmit} className="space-y-3">
             {/* Email */}
             <div>
               <div
@@ -278,8 +300,8 @@ export default function LoginPage() {
                 <input
                   id="email"
                   name="email"
-                  type="email"
-                  placeholder="Email Address"
+                  type="text"
+                  placeholder="Email Address or Username"
                   value={formData.email}
                   onChange={handleChange}
                   className="flex-1 outline-none text-xs sm:text-sm text-slate-800 placeholder-slate-400 bg-transparent"
@@ -368,7 +390,8 @@ export default function LoginPage() {
             {/* Gradient Login Button */}
             <div>
               <button
-                type="submit"
+                type="button"
+                onClick={handleSubmit}
                 disabled={isLoading}
                 className="w-full bg-gradient-to-r from-[#e62e3d] via-[#a8226a] to-[#4f46e5] hover:opacity-95 text-white font-bold py-2.5 px-4 rounded-xl flex items-center justify-center gap-2 text-sm shadow-md transition-all active:scale-[0.99] cursor-pointer disabled:opacity-70"
               >

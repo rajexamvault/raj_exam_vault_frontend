@@ -55,10 +55,53 @@ const STATE_OPTIONS = [
 
 export default function SignupPage() {
   const router = useRouter();
-  const { verifySignupOtp: verifyOtpContext, updateUserProfile } = useAuth();
+  const { verifySignupOtp: verifyOtpContext, updateUserProfile, user, isAuthenticated, isLoading: isAuthLoading } = useAuth();
 
   // 1 = Signup Form, 2 = OTP Verification, 3 = Aspirant Details Onboarding
   const [step, setStep] = useState(1);
+  const [isHydrated, setIsHydrated] = useState(false);
+
+  // Clean accidental GET query params if browser submitted before hydration
+  useEffect(() => {
+    setIsHydrated(true);
+    if (typeof window !== "undefined" && window.location.search) {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const fullNameParam = params.get("fullName");
+        const emailParam = params.get("email");
+        const passwordParam = params.get("password");
+        const confirmParam = params.get("confirmPassword");
+        if (fullNameParam || emailParam || passwordParam || confirmParam) {
+          setFormData((prev) => ({
+            ...prev,
+            fullName: fullNameParam || prev.fullName,
+            email: emailParam || prev.email,
+            password: passwordParam || prev.password,
+            confirmPassword: confirmParam || prev.confirmPassword,
+          }));
+          window.history.replaceState({}, "", window.location.pathname);
+        }
+      } catch (_) {}
+    }
+  }, []);
+
+  // Redirect already-completed users; resume onboarding at step 3 if profile is incomplete
+  useEffect(() => {
+    if (!isAuthLoading && isAuthenticated && user && step === 1) {
+      if (["root", "superadmin", "admin"].includes(user.role)) {
+        router.push("/superadmin");
+      } else if (user.isProfileCompleted) {
+        router.push("/");
+      } else {
+        setFormData((prev) => ({
+          ...prev,
+          fullName: prev.fullName || user.name || "",
+          email: prev.email || user.email || ""
+        }));
+        setStep(3);
+      }
+    }
+  }, [isAuthLoading, isAuthenticated, user, step, router]);
 
   // Step 1 Form Data
   const [formData, setFormData] = useState({
@@ -237,13 +280,27 @@ export default function SignupPage() {
   };
 
   const handleOtpChange = (index, value) => {
-    if (value.length > 1) return;
+    const digitsOnly = value.replace(/\D/g, "");
+    if (!digitsOnly && value !== "") return;
+
+    if (digitsOnly.length > 1) {
+      const pasted = digitsOnly.slice(0, 6).split("");
+      const newOtp = ["", "", "", "", "", ""];
+      pasted.forEach((d, idx) => { newOtp[idx] = d; });
+      setOtp(newOtp);
+      setServerError("");
+      const focusIdx = Math.min(pasted.length - 1, 5);
+      const targetInput = document.getElementById(`signup-otp-${focusIdx}`);
+      if (targetInput) targetInput.focus();
+      return;
+    }
+
     const newOtp = [...otp];
-    newOtp[index] = value;
+    newOtp[index] = digitsOnly;
     setOtp(newOtp);
     setServerError("");
 
-    if (value && index < 5) {
+    if (digitsOnly && index < 5) {
       const nextInput = document.getElementById(`signup-otp-${index + 1}`);
       if (nextInput) nextInput.focus();
     }
@@ -417,7 +474,7 @@ export default function SignupPage() {
           )}
 
           {/* Form */}
-          <form onSubmit={handleSignupSubmit} className="space-y-2">
+          <form method="POST" action="javascript:void(0)" onSubmit={handleSignupSubmit} className="space-y-2">
             {/* Full Name */}
             <div>
               <div
@@ -578,7 +635,8 @@ export default function SignupPage() {
             {/* Create Account Button */}
             <div>
               <button
-                type="submit"
+                type="button"
+                onClick={handleSignupSubmit}
                 disabled={isLoading}
                 className="w-full bg-gradient-to-r from-[#e62e3d] via-[#a8226a] to-[#4f46e5] hover:opacity-95 text-white font-bold py-2.5 px-4 rounded-xl flex items-center justify-center gap-2 text-xs sm:text-sm shadow-md transition-all active:scale-[0.99] cursor-pointer disabled:opacity-70"
               >

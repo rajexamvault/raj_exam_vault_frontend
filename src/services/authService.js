@@ -51,11 +51,17 @@ export const authService = {
       body: JSON.stringify({ name, email, password })
     }),
 
-  verifySignupOtp: ({ email, otp }) =>
-    request("/auth/verify-signup-otp", {
+  verifySignupOtp: async ({ email, otp }) => {
+    const data = await request("/auth/verify-signup-otp", {
       method: "POST",
       body: JSON.stringify({ email, otp })
-    }),
+    });
+    const sessionId = data?.sessionId || data?.data?.sessionId;
+    if (typeof window !== "undefined" && sessionId) {
+      localStorage.setItem("raj_session_id", sessionId);
+    }
+    return data;
+  },
 
   resendSignupOtp: ({ email }) =>
     request("/auth/resend-signup-otp", {

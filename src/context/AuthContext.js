@@ -77,16 +77,20 @@ export function AuthProvider({ children }) {
 
   const login = async ({ email, password }) => {
     const data = await authService.login({ email, password });
-    if (data.token && data.user) {
-      saveAuthSession(data.token, data.user);
+    const authToken = data?.token || data?.data?.token;
+    const authUser = data?.user || data?.data?.user;
+    if (authToken && authUser) {
+      saveAuthSession(authToken, authUser);
     }
     return data;
   };
 
   const verifySignupOtp = async ({ email, otp }) => {
     const data = await authService.verifySignupOtp({ email, otp });
-    if (data.token && data.user) {
-      saveAuthSession(data.token, data.user);
+    const authToken = data?.token || data?.data?.token;
+    const authUser = data?.user || data?.data?.user;
+    if (authToken && authUser) {
+      saveAuthSession(authToken, authUser);
     }
     return data;
   };
