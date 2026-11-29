@@ -1241,7 +1241,7 @@ function LogFilesSection() {
                       onChange={e => setLines(Number(e.target.value))}
                       className="bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white focus:outline-none"
                     >
-                      {[50, 100, 200, 500].map(n => <option key={n}>{n} lines</option>)}
+                      {[50, 100, 200, 500].map(n => <option key={n} value={n}>{n} lines</option>)}
                     </select>
                     <button type="button" onClick={() => loadFile(selectedFile)} className="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-800 text-slate-400 hover:text-white text-xs transition-colors">
                       <Icon.refresh /> Reload
