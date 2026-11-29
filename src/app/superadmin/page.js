@@ -86,12 +86,17 @@ export default function SuperAdminDashboard() {
         setIsBackendOffline(false);
       }
     } catch (err) {
+      if (err?.status === 401) {
+        await logout();
+        router.push("/login");
+        return;
+      }
       if (!err.status) {
         setIsBackendOffline(true);
       }
       console.warn("Stats fetch notice:", err.message);
     }
-  }, []);
+  }, [logout, router]);
 
   // Fetch Admins
   const fetchAdmins = useCallback(async () => {
@@ -110,6 +115,11 @@ export default function SuperAdminDashboard() {
         setIsBackendOffline(false);
       }
     } catch (err) {
+      if (err?.status === 401) {
+        await logout();
+        router.push("/login");
+        return;
+      }
       if (!err.status) {
         setIsBackendOffline(true);
       }
@@ -117,7 +127,7 @@ export default function SuperAdminDashboard() {
     } finally {
       setIsAdminLoading(false);
     }
-  }, [adminPagination.currentPage, adminSearch, adminStatusFilter, adminRoleFilter, activeTab]);
+  }, [adminPagination.currentPage, adminSearch, adminStatusFilter, adminRoleFilter, activeTab, logout, router]);
 
   // Fetch Registered Aspirants / Users
   const fetchUsers = useCallback(async () => {
@@ -135,6 +145,11 @@ export default function SuperAdminDashboard() {
         setIsBackendOffline(false);
       }
     } catch (err) {
+      if (err?.status === 401) {
+        await logout();
+        router.push("/login");
+        return;
+      }
       if (!err.status) {
         setIsBackendOffline(true);
       }
@@ -142,7 +157,7 @@ export default function SuperAdminDashboard() {
     } finally {
       setIsUserLoading(false);
     }
-  }, [userPagination.currentPage, userSearch, userExamFilter]);
+  }, [userPagination.currentPage, userSearch, userExamFilter, logout, router]);
 
   // Authorization check & initial load
   useEffect(() => {

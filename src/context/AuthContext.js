@@ -19,16 +19,20 @@ export function AuthProvider({ children }) {
     localStorage.setItem("raj_auth_user", JSON.stringify(authUser));
   }, []);
 
-  const logout = useCallback(async () => {
-    // Close server-side session record (fire-and-forget)
-    try { await authService.logout(); } catch (_) {}
+  const clearAuthSession = useCallback(() => {
     setToken(null);
     setUser(null);
     localStorage.removeItem("raj_auth_token");
     localStorage.removeItem("raj_auth_user");
     localStorage.removeItem("raj_session_id");
+  }, []);
+
+  const logout = useCallback(async () => {
+    // Close server-side session record (fire-and-forget)
+    try { await authService.logout(); } catch (_) {}
+    clearAuthSession();
     router.push("/");
-  }, [router]);
+  }, [clearAuthSession, router]);
 
   const refreshProfile = useCallback(async () => {
     try {
@@ -38,29 +42,38 @@ export function AuthProvider({ children }) {
         localStorage.setItem("raj_auth_user", JSON.stringify(data.user));
       }
     } catch (err) {
+      if (err?.status === 401) {
+        clearAuthSession();
+        return;
+      }
       console.warn("Could not reach backend API server:", err.message);
     }
-  }, []);
+  }, [clearAuthSession]);
 
   // Initialize Auth state from localStorage
   useEffect(() => {
-    const storedToken = localStorage.getItem("raj_auth_token");
-    const storedUser = localStorage.getItem("raj_auth_user");
+    let mounted = true;
+    const initAuth = async () => {
+      const storedToken = localStorage.getItem("raj_auth_token");
+      const storedUser = localStorage.getItem("raj_auth_user");
 
-    if (storedToken && storedUser) {
-      try {
-        setToken(storedToken);
-        setUser(JSON.parse(storedUser));
-        // Optionally verify token freshness
-        refreshProfile();
-      } catch (err) {
-        console.error("Failed to parse stored auth user:", err);
-        localStorage.removeItem("raj_auth_token");
-        localStorage.removeItem("raj_auth_user");
+      if (storedToken && storedUser) {
+        try {
+          setToken(storedToken);
+          setUser(JSON.parse(storedUser));
+          await refreshProfile();
+        } catch (err) {
+          console.error("Failed to parse stored auth user:", err);
+          clearAuthSession();
+        }
       }
-    }
-    setIsLoading(false);
-  }, [refreshProfile]);
+      if (mounted) {
+        setIsLoading(false);
+      }
+    };
+    initAuth();
+    return () => { mounted = false; };
+  }, [refreshProfile, clearAuthSession]);
 
   const login = async ({ email, password }) => {
     const data = await authService.login({ email, password });
